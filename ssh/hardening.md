@@ -8,7 +8,7 @@
 ネットに出ているサーバーには、`ssh root@サーバー` に適当なパスワードを無限に試してくるプログラムが毎日やってくる（総当たり攻撃・辞書攻撃・よそで漏れたパスワードの使い回し）。パスワードは「当てれば入れる」。
 
 ### 公開鍵認証
-- **秘密鍵**（`id_ed25519`）は Windows にだけある。外に出さない
+- **秘密鍵**（`id_ed25519`）は各 PC（Windows、Mac）にだけある。外に出さない。PC ごとに別の鍵を作る
 - **公開鍵**（`id_ed25519.pub`）を Ubuntu の `~/.ssh/authorized_keys` に登録しておく
 - ログインのとき、Ubuntu が「問題」を出し、Windows が秘密鍵で「署名」して返す。公開鍵で確かめられれば OK
 - 秘密鍵そのものは通信に流れない
@@ -52,6 +52,21 @@ Windows                          Ubuntu
    ssh -o PubkeyAuthentication=no hiromu@192.168.100.10
    ```
    → `Permission denied (publickey)` になれば成功
+
+## 2台目の PC（Mac）を足す
+パスワードでは入れないので、Mac から直接は公開鍵を登録できない。**すでに入れる Windows を経由して**登録する。
+
+1. Mac で鍵を作る。`-C` は `authorized_keys` で「この行は Mac の鍵」と分かるための名札
+   ```bash
+   ssh-keygen -t ed25519 -C "mac"
+   ```
+2. Mac で `cat ~/.ssh/id_ed25519.pub` を表示して、Windows に送る（公開鍵は見られても平気なので、メールでよい。秘密鍵は送らない）
+3. Windows の PowerShell から、Ubuntu の `authorized_keys` に書き足す
+   ```
+   ssh hiromuserver "echo 'ssh-ed25519 AAAA... mac' >> ~/.ssh/authorized_keys"
+   ```
+   - `>>` は書き足し。`>` にすると今までの鍵（Windows の分）が消えて、誰も入れなくなる
+4. Mac から `ssh hiromuserver-ts` で入れた（→ [Mac の ssh config](ssh-config.md#mac)）
 
 ## 関連する用語
 - [用語集](../glossary.md#ssh)

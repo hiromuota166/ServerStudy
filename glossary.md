@@ -114,9 +114,10 @@
 | ホストキー（指紋） | サーバーごとの身分証明。初回接続で `yes` と答えると覚える |
 | known_hosts | 一度接続したサーバーの指紋の一覧（`C:\Users\Owner\.ssh\known_hosts`） |
 | 公開鍵認証 | パスワードの代わりに鍵ファイルでログインする方法。より安全 → [詳しく](ssh/hardening.md) |
-| 秘密鍵 / 公開鍵 | 秘密鍵は自分の PC だけに置く。公開鍵はサーバーの `authorized_keys` に登録する |
+| 秘密鍵 / 公開鍵 | 秘密鍵は自分の PC だけに置く（PC ごとに別の鍵）。公開鍵はサーバーの `authorized_keys` に登録する。今は Windows と Mac の2本 → [Mac を足した手順](ssh/hardening.md#2台目の-pcmacを足す) |
 | パスフレーズ | 秘密鍵のファイルを開くための合言葉。サーバーには送られない |
 | ssh config | `~/.ssh/config` に接続先の名前を書いておくと、`ssh hiromuserver` だけで入れる。scp や VS Code でも使える → [詳しく](ssh/ssh-config.md) |
+| UseKeychain | Mac だけの ssh config の設定。パスフレーズを Mac のキーチェーンに覚えさせる（`AddKeysToAgent yes` とセットで使う） |
 
 ## Web
 

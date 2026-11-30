@@ -30,8 +30,8 @@
 
 ロードマップは [README.md](README.md#ロードマップ) を正とする。2026-11 時点：
 
-- できた：Hyper-V に Ubuntu、ssh（鍵のみ）、nginx、ポートフォワーディング、固定 IP、Tailscale、ufw、自作 API（健康診断 API、FastAPI + uvicorn + systemd）、ドメイン `hiromu-lab.dev` + Cloudflare Tunnel で HTTPS 公開
-- まだ：運用保守（自動アップデート、ログ、バックアップ、監視、デプロイ手順）
+- できた：Hyper-V に Ubuntu、ssh（鍵のみ）、nginx、ポートフォワーディング、固定 IP、Tailscale、ufw、自作 API（健康診断 API、FastAPI + uvicorn + systemd）、ドメイン `hiromu-lab.dev` + Cloudflare Tunnel で HTTPS 公開、Mac から Tailscale 経由の ssh
+- まだ：運用保守（自動アップデート、ログ、バックアップ、監視、デプロイ手順）→ コンテナ化（Docker → k3s）→ Terraform で Cloudflare の設定をコード化
 - 余裕があれば：nginx の `limit_req`、`CF-Connecting-IP` で本当の送り主をログに残す、Cloudflare の Bot Fight Mode を使うか決める
 
 ## 復習したいこと（理解があやしい所）
@@ -66,6 +66,6 @@
 |---|---|
 | Ubuntu（Hyper-V の中） | `192.168.100.10`（NATSwitch）、Tailscale は `100.114.194.19` |
 | Windows（ホスト） | 自宅 LAN 側 `192.168.11.10`、NATSwitch 側 `192.168.100.1`。8080 → Ubuntu:80 に portproxy |
-| ssh | `ssh hiromuserver`（家の中）/ `ssh hiromuserver-ts`（Tailscale 経由）→ [ssh/ssh-config.md](ssh/ssh-config.md) |
+| ssh | Windows：`ssh hiromuserver`（家の中）/ `ssh hiromuserver-ts`（Tailscale 経由）。Mac：`ssh hiromuserver-ts` だけ（Mac から `192.168.100.10` は届かない）→ [ssh/ssh-config.md](ssh/ssh-config.md) |
 | 公開 | `https://test.hiromu-lab.dev`（Hello）、`https://status.hiromu-lab.dev/api/status`（合言葉が必要） |
 | ufw | eth0 は `192.168.100.0/24` から 22・80、tailscale0 は 22・80 だけ許可 |

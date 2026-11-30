@@ -26,6 +26,21 @@ Host hiromuserver-ts        ← Tailscale 経由（つないでいるときだ�
 - Windows：`C:\Users\Owner\.ssh\config`
 - 設定が読めているかの確認：`ssh -G hiromuserver`（実際に使われる HostName や User が出る）
 
+### Mac
+`~/.ssh/config`。Mac は Tailscale 経由の1つだけ書く。
+
+```
+Host hiromuserver-ts
+    HostName 100.114.194.19
+    User hiromu
+    IdentityFile ~/.ssh/id_ed25519
+    AddKeysToAgent yes
+    UseKeychain yes
+```
+
+- `192.168.100.10` は Windows の中の NATSwitch の住所なので、同じ Wi-Fi にいても Mac からは届かない。だから Mac は家の中でも Tailscale 経由で入る
+- `AddKeysToAgent` と `UseKeychain` は Mac だけの設定。パスフレーズを Mac のキーチェーンに覚えさせて、毎回打たなくて済むようにする
+
 ## 関連する用語
 - [用語集](../glossary.md#ssh)
 - [ssh の強化](hardening.md)

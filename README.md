@@ -30,7 +30,7 @@ iPhone ─ Wi-Fi ─ Windows（192.168.11.10:8080）
                     │ NATSwitch（192.168.100.0/24）
                     └ Ubuntu Server 26.04.1 LTS（192.168.100.10）── nginx（80）
 
-iPhone（どこからでも）═ Tailscale ═ Ubuntu（100.114.194.19）
+iPhone・Mac（どこからでも）═ Tailscale ═ Ubuntu（100.114.194.19）
 
 世界中のブラウザ ─HTTPS─ Cloudflare ═ トンネル ═ cloudflared（Ubuntu）─ nginx（localhost:80）
   https://test.hiromu-lab.dev                                              ├ test   → Hello のページ
@@ -46,7 +46,7 @@ iPhone（どこからでも）═ Tailscale ═ Ubuntu（100.114.194.19）
 | 自宅 Wi-Fi の機器 | Windows `192.168.11.10` | 8080 | HTTP | Windows が Ubuntu の 80 番に転送 |
 | Windows | Ubuntu `192.168.100.10` | 22 | ssh | NATSwitch |
 | Windows | Ubuntu `192.168.100.10` | 80 | HTTP | NATSwitch |
-| Tailscale の機器（iPhone など） | Ubuntu `100.114.194.19` | 22, 80 | ssh, HTTP | Tailscale |
+| Tailscale の機器（iPhone、Mac など） | Ubuntu `100.114.194.19` | 22, 80 | ssh, HTTP | Tailscale |
 | インターネット | `test.hiromu-lab.dev` | 443 | HTTPS | Cloudflare → トンネル → nginx の 80 番（→ [手順](security/cloudflare-tunnel-setup.md)） |
 | インターネット | `status.hiromu-lab.dev` | 443 | HTTPS（API、合言葉が必要） | Cloudflare → トンネル → nginx の 80 番 → uvicorn `127.0.0.1:8000`（→ [健康診断 API](web/status-api.md)） |
 | インターネット | 自宅のグローバル IP | どれも | - | 入口なし（ルーターも ufw も閉じたまま） |
@@ -67,4 +67,8 @@ iPhone（どこからでも）═ Tailscale ═ Ubuntu（100.114.194.19）
 - [x] ssh の強化とファイアウォール
 - [x] 自作の Web アプリ（API）を作って、nginx の裏で動かす（健康診断 API）
 - [x] ドメイン + Cloudflare Tunnel で HTTPS 公開する（`https://test.hiromu-lab.dev`）
+- [x] Mac からも Tailscale 経由で ssh できるようにする
 - [ ] 運用保守（自動アップデート、ログ、バックアップ、デプロイ手順）
+- [ ] コンテナ化：nginx と健康診断 API を Docker の箱で動かす（docker compose）
+- [ ] Kubernetes：Ubuntu に k3s を入れて箱を任せ、Mac の `kubectl` から操作する
+- [ ] Terraform（または OpenTofu）：Cloudflare の DNS やトンネルの設定をコードで管理する
