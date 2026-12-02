@@ -14,6 +14,7 @@
 | [ssh/](ssh/) | ssh |
 | [web/](web/) | Web |
 | [security/](security/) | 公開・セキュリティ |
+| [container/](container/) | コンテナ（Docker） |
 
 ## 今の構成
 
@@ -70,5 +71,8 @@ iPhone・Mac（どこからでも）═ Tailscale ═ Ubuntu（100.114.194.19）
 - [x] Mac からも Tailscale 経由で ssh できるようにする
 - [ ] 運用保守（自動アップデート、ログ、バックアップ、デプロイ手順）
 - [ ] コンテナ化：nginx と健康診断 API を Docker の箱で動かす（docker compose）
+  - [x] 健康診断 API を Dockerfile でコンテナにする（→ [メモ](container/docker-status-api.md)）
+  - [ ] 公開中の `status.hiromu-lab.dev` をコンテナにつなぎ替える（[#2](https://github.com/hiromuota166/ServerStudy/issues/2)）
+  - [ ] docker compose で nginx と一緒に動かす
 - [ ] Kubernetes：Ubuntu に k3s を入れて箱を任せ、Mac の `kubectl` から操作する
 - [ ] Terraform（または OpenTofu）：Cloudflare の DNS やトンネルの設定をコードで管理する
