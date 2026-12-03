@@ -205,4 +205,17 @@ curl -H "X-API-Key: <キー>" http://127.0.0.1:8000/api/status   # systemd の�
 
 ## 次
 
+### コンテナにしたあとの構成（#2 が終わると、こうなる）
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../diagrams/architecture-container-dark.png">
+  <img src="../diagrams/architecture-container.png" alt="コンテナ化したあとの構成図：nginx から 8001 番で Docker の中の健康診断 API（Python 3.14）につながる。隣に、これから足す予定の Hit & Blow（Java 21）のコンテナがある。psutil は Ubuntu の /proc を読む" width="100%">
+</picture>
+
+（元の HTML は [diagrams/architecture-container.html](../diagrams/architecture-container.html)。今の構成図 [diagrams/architecture.html](../diagrams/architecture.html) を元に、Docker の枠を足した）
+
+- nginx の行き先が `:8001`（Docker が開けた入口）になり、その先はコンテナの中の uvicorn `:8000`
+- 健康診断 API（Python 3.14）と Hit & Blow（Java 21、予定）は、**別々の箱で、それぞれ自分の言語のバージョンを持つ**
+- psutil の矢印は Docker の枠の外に出て `/proc` に届く。カーネルを Ubuntu と共有しているので、Ubuntu 全体の値が見える
+
 [#2](https://github.com/hiromuota166/ServerStudy/issues/2)：nginx の行き先を 8001 番に変えて、公開中の `status.hiromu-lab.dev` をコンテナにつなぎ替える。systemd の方を止めて、再起動しても自動で立ち上がるようにする。
