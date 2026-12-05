@@ -1,5 +1,7 @@
 # 健康診断 API（status.hiromu-lab.dev）
 
+> **2026-12 から Docker のコンテナで動かしている**（nginx → `127.0.0.1:8001` → コンテナ）。このページの systemd（`127.0.0.1:8000`）は止めて、戻すとき用に残してある → [コンテナで動かす](../container/docker-status-api.md)
+
 ## ひとことで言うと
 サーバーの CPU・メモリ・ディスクを JSON で返す自作 API。Python（FastAPI）で書いて、systemd で常駐させ、nginx の裏に置いて、Cloudflare Tunnel で公開した。合言葉（API キー）がないと 401。
 
@@ -123,6 +125,8 @@ sudo systemctl enable --now status-api
 systemctl status status-api
 ```
 
+今は `sudo systemctl disable --now status-api` で止めている（自動起動もしない）。コンテナの方は Docker の restart policy（`unless-stopped`）が同じ役目をする。
+
 実験：`systemctl show -p MainPID status-api` で PID を見て `sudo kill` すると、3秒後に **別の PID で生まれ直す**。`journalctl -u status-api` に再起動の記録が残る。
 
 ## 4. nginx の裏につなぐ（リバースプロキシ）
@@ -136,7 +140,7 @@ server {
     server_name status.hiromu-lab.dev;
 
     location /api/ {
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:8000;    # 今は 8001（コンテナ）
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
     }

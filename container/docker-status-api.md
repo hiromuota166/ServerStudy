@@ -1,14 +1,15 @@
 # 健康診断 API を Docker のコンテナで動かす
 
-issue：[#1](https://github.com/hiromuota166/ServerStudy/issues/1)
+issue：[#1](https://github.com/hiromuota166/ServerStudy/issues/1)（コンテナで動かす）、[#2](https://github.com/hiromuota166/ServerStudy/issues/2)（公開中の URL をコンテナにつなぎ替える）
 
 ## ひとことで言うと
-systemd で動かしていた [健康診断 API](../web/status-api.md) を、Dockerfile を書いてコンテナでも動かした。
-今までの方（`127.0.0.1:8000`）は止めずに、コンテナは `127.0.0.1:8001` で並べて動かして比べた。
+systemd で動かしていた [健康診断 API](../web/status-api.md) を、Dockerfile を書いてコンテナにした。
+最初は今までの方（`127.0.0.1:8000`）を止めずに、コンテナを `127.0.0.1:8001` で並べて動かして比べた（#1）。
+そのあと nginx の行き先をコンテナに切り替えて、systemd の方は止めた（#2）。今の `status.hiromu-lab.dev` はコンテナが返している。
 
 ```
-今まで：uvicorn（127.0.0.1:8000、systemd）  ← 公開中の status.hiromu-lab.dev はまだこっち
-今回： コンテナ（127.0.0.1:8001）→ uvicorn（コンテナの中の 0.0.0.0:8000）
+前： nginx（80）→ uvicorn（127.0.0.1:8000、systemd）
+今： nginx（80）→ コンテナ（127.0.0.1:8001）→ uvicorn（コンテナの中の 0.0.0.0:8000）
 ```
 
 ## なぜコンテナにするのか
@@ -77,9 +78,11 @@ FROM python:3.14.4-slim
 
 WORKDIR /app
 
-COPY . /app
+COPY ./requirements.txt /app/
 
 RUN pip install -r requirements.txt
+
+COPY . /app
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
@@ -94,9 +97,52 @@ CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 |---|---|
 | `FROM` | 土台のイメージ。`3.14.4` まで細かく決めると、いつビルドしても同じ Python になる（`latest` だと変わる） |
 | `WORKDIR /app` | コンテナの中の作業フォルダ。この後の `COPY` や `RUN` はここが基準 |
+| `COPY ./requirements.txt /app/` | ライブラリの一覧だけを先に入れる。**左が手元、右が箱の中**（どこから → どこへ） |
 | `COPY . /app` | ビルドコンテキスト（下で説明）の中身を全部コピー。`.dockerignore` に書いたものは除く |
 | `RUN` | イメージを作るときに1回だけ実行する |
 | `CMD` | コンテナが起動したときに実行するコマンド。systemd の `ExecStart` にあたる |
+
+### イメージの中身：透明なシートの束
+
+Dockerfile の1行ごとに、**その行で増えたファイルだけを描いた透明なシート（レイヤー）**が1枚できる。重ねて上から見ると1つの `/` に見える（SwiftUI の `ZStack` のような重なり方）。
+
+```
+ シート5  COPY . /app                 /app/main.py ...
+ シート4  RUN pip install             /usr/local/lib/python3.14/site-packages/fastapi/ ...
+ シート3  COPY ./requirements.txt     /app/requirements.txt
+ シート2  WORKDIR /app                /app/（空のフォルダ）
+ シート1  FROM python:3.14.4-slim     /bin/...  /usr/local/bin/python3 ...
+```
+
+- **「ライブラリが焼き付けられる」＝ シート4**。`pip install` で増えた fastapi などのファイルが、そのまま1枚のシートとして保存される
+- 起動のたびに `pip install` はしない。シートを重ねて `/` として見せるだけ
+- シートは書き換えられない。起動すると一番上に空の書き込み用シートが1枚乗り、動いている箱の中で変えたものはそこにだけ書かれる。`docker rm` で消える
+- 実物を見る：`docker inspect -f '{{.State.Pid}}' status-api` で番号を出して、`sudo ls /proc/<番号>/root/usr/local/lib/python3.14/site-packages`
+- `CMD` だけは build のときに何もしない。「起動したら uvicorn」というメモを貼るだけ
+
+### 並び順：変わりにくいものを先に（ビルドキャッシュ）
+
+`docker build` は下のシートから順に「前と同じなら使い回す（`CACHED`）」。**1枚でも作り直しになったら、その上は全部作り直し**。
+
+最初は `COPY . /app` → `RUN pip install` の順だった。これだと `main.py` を1文字直しただけで `pip install`（12 秒）までやり直しになる。
+
+```
+前の並び                          main.py を直すと
+ RUN pip install                  ✕ 作り直し（下が変わったから）
+ COPY . /app                      ✕ 作り直し
+ WORKDIR / FROM                   ○ 使い回し
+
+今の並び                          main.py を直すと
+ COPY . /app                      ✕ 作り直し（コピーするだけなので一瞬）
+ RUN pip install                  ○ 使い回し
+ COPY ./requirements.txt          ○ 使い回し
+ WORKDIR / FROM                   ○ 使い回し
+```
+
+- `requirements.txt` ≒ iOS の `Package.resolved`。Swift のファイルを直しても SPM のパッケージは取り直さないのと同じ
+- `COPY` が2回になるのは、この形の決まった書き方。「変わりにくい材料」と「変わりやすい材料」を2回に分けて渡している
+- Docker は日付ではなく **中身** で比べる。`touch main.py` では作り直しにならない
+- つまずいた所：`RUN pip install` を `COPY` より前に出しただけだと、箱の中にまだ `requirements.txt` がなくて失敗する。`COPY ./requirements.txt` だけだと「どこへ」がなくて失敗する
 
 ### つまずいた所
 
@@ -118,6 +164,7 @@ sudo docker images
 - `-t` で名前だけ付けると、タグは自動で `:latest`。「最新」という意味ではなく「タグを書かなかったとき」の名前
 - 2回目のビルドは一瞬。Dockerfile の1行ごとの結果を取っておいて（キャッシュ）、変わっていなければ使い回す
 - 最近の Docker では `docker build` の中身は `buildx`。エラーに `docker buildx build` と出ても同じもの
+- build し直しただけでは、動いているコンテナは古いイメージのまま。`docker rm -f status-api` → `docker run` で入れ替える（＝デプロイの基本の流れ）
 
 ### slim で小さくなった
 
@@ -201,21 +248,130 @@ curl -H "X-API-Key: <キー>" http://127.0.0.1:8000/api/status   # systemd の�
 | `docker logs 名前` | コンテナのログ（`-f` で流れ続けるログを見る） |
 | `docker stop 名前` / `docker rm 名前` | 止める / 消す |
 | `docker exec -it 名前 sh` | コンテナの中に入る |
+| `docker rm -f 名前` | 動いていても止めてから消す |
+| `docker update --restart unless-stopped 名前` | 動いているコンテナに restart policy を付ける |
+| `docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' 名前` | restart policy を見る |
+| `docker history イメージ` | レイヤー（シート）の一覧と大きさ |
 | `docker exec 名前 printenv 変数名 \| head -c 1` | 環境変数の1文字目だけ見る（キー全体を画面に出さない） |
 
-## 次
+## 7. 公開中の URL をコンテナにつなぎ替える（#2）
 
-### コンテナにしたあとの構成（#2 が終わると、こうなる）
+### 構成図
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../diagrams/architecture-container-dark.png">
   <img src="../diagrams/architecture-container.png" alt="コンテナ化したあとの構成図：nginx から 8001 番で Docker の中の健康診断 API（Python 3.14）につながる。隣に、これから足す予定の Hit & Blow（Java 21）のコンテナがある。psutil は Ubuntu の /proc を読む" width="100%">
 </picture>
 
-（元の HTML は [diagrams/architecture-container.html](../diagrams/architecture-container.html)。今の構成図 [diagrams/architecture.html](../diagrams/architecture.html) を元に、Docker の枠を足した）
+（元の HTML は [diagrams/architecture-container.html](../diagrams/architecture-container.html)）
 
 - nginx の行き先が `:8001`（Docker が開けた入口）になり、その先はコンテナの中の uvicorn `:8000`
 - 健康診断 API（Python 3.14）と Hit & Blow（Java 21、予定）は、**別々の箱で、それぞれ自分の言語のバージョンを持つ**
 - psutil の矢印は Docker の枠の外に出て `/proc` に届く。カーネルを Ubuntu と共有しているので、Ubuntu 全体の値が見える
 
-[#2](https://github.com/hiromuota166/ServerStudy/issues/2)：nginx の行き先を 8001 番に変えて、公開中の `status.hiromu-lab.dev` をコンテナにつなぎ替える。systemd の方を止めて、再起動しても自動で立ち上がるようにする。
+### 手順と、止まらない順番
+
+```
+① コンテナに restart policy を付ける            → 止まらない
+② nginx の proxy_pass を 8000 → 8001 にして reload → 止まらない（reload は止めずに読み直す）
+③ 外から叩いて、docker logs に届いたのを確かめる   → 止まらない
+④ systemd の status-api を stop と disable        → 止まらない（もう誰も 8000 を使っていない）
+⑤ sudo reboot で確かめる                         → ここだけ止まる
+```
+
+**新しい方を横で動かしておいて、入口（nginx）の矢印だけ付け替える** ＝ **ブルーグリーンデプロイ**。戻すときも矢印を戻すだけ。
+
+```
+            nginx（入口）
+           ／        ＼
+  ブルー：systemd     グリーン：コンテナ
+  127.0.0.1:8000      127.0.0.1:8001
+```
+
+#### ① restart policy
+
+```
+docker update --restart unless-stopped status-api
+docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' status-api   # unless-stopped
+```
+
+| | 落ちたとき | サーバー再起動 | 自分で `docker stop` したあとに再起動 |
+|---|---|---|---|
+| `always` | 起こし直す | 起動する | 起動する |
+| `unless-stopped` | 起こし直す | 起動する | **起動しない**（止めたままにしてくれる） |
+
+- `docker update` は動いているコンテナにそのまま効く。`docker restart` はいらなかった
+- `docker ps` には restart policy は出ない。`docker inspect` で見る
+
+#### ② nginx を切り替える
+
+```
+sudo cp /etc/nginx/sites-available/status /etc/nginx/sites-available/status.bak   # 戻す用
+sudo nano /etc/nginx/sites-available/status                                       # proxy_pass を 8001 に
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+- `nginx -t` も `sudo` が要る。なしだと `syntax is ok` の後に `/run/nginx.pid ... Permission denied` → `test failed`（書き方ではなく権限の問題）
+- `reload` は単体のコマンドではない。systemd に「nginx を reload して」と頼む `systemctl reload nginx`
+- `&&` は「左が成功したときだけ右を実行」。壊れた設定を読ませる事故を防ぐ
+- `sites-available` に置いた `.bak` は、`sites-enabled` にリンクしない限り nginx は読まない
+
+#### ③ 届いたか確かめる
+
+```
+docker logs -f status-api      # サーバーで流しっぱなしにして
+curl -H "X-API-Key: <キー>" https://status.hiromu-lab.dev/api/status   # スマホや Mac から
+```
+
+`"GET /api/status HTTP/1.0" 200 OK` が流れれば、コンテナに届いている。
+
+- `HTTP/1.0`：nginx は奥に渡すとき、指定しないと HTTP/1.0 で話す。スマホ ↔ Cloudflare とは別の会話
+- **ログに出る送り主の IP が変わった**
+  - systemd のとき：本当の送り主（スマホのグローバル IP）が出ていた。uvicorn は「127.0.0.1 から来たなら `X-Forwarded-For` ヘッダーを信じる」初期設定で、渡してくる nginx が 127.0.0.1 だったから
+  - コンテナのとき：`172.17.0.1`（`docker0` の Ubuntu 側の住所）が出る。渡してくる相手が 127.0.0.1 ではないので、ヘッダーを信じない
+  - 本当の送り主をログに残すなら、nginx で `CF-Connecting-IP` を使う（CLAUDE.md の「余裕があれば」）
+  - **グローバル IP の入ったログは公開する場所に貼らない**
+
+#### ④ systemd の方を止める
+
+```
+sudo systemctl disable --now status-api
+systemctl is-active status-api     # inactive
+systemctl is-enabled status-api    # disabled
+```
+
+| コマンド | 今動いているもの | 再起動したとき |
+|---|---|---|
+| `stop` | 止める | **また起動する** |
+| `disable` | 止めない | 起動しない |
+| `disable --now` | 止める | 起動しない |
+
+- `systemctl status` の `Loaded: ... ; enabled;` が自動起動、`Active:` が今の状態
+- 最初 `disable statu-api` と打ちまちがえて `Unit statu-api.service does not exist`。Tab で補完すると防げる
+- unit ファイルと venv は消していない。戻すときは nginx を 8000 に戻して `sudo systemctl enable --now status-api`
+
+#### ⑤ 再起動する
+
+`sudo reboot` の直後は JSON が返らず、数秒後に返った。部品が順番に起き上がるから。
+
+```
+Ubuntu 起動 → systemd（PID 1）が順に起こす
+  ├ nginx
+  ├ cloudflared → Cloudflare にトンネルをつなぎ直す（数秒かかる）
+  └ Docker 本体（docker.service が enabled）
+      └ unless-stopped のコンテナを起動 → 健康診断 API
+```
+
+| まだ起きていないもの | スマホに返るもの |
+|---|---|
+| Ubuntu 全体、または cloudflared | Cloudflare のエラーページ |
+| コンテナだけ | 502 Bad Gateway |
+
+- コンテナを起こすのは Docker、**Docker を起こすのは systemd**
+- 1台だと再起動中は必ず止まる。本番はサーバーを2台以上にして1台ずつ再起動する
+- デプロイ（`docker rm -f` → `docker run`）のときも数秒止まる。止めたくなければ今回と同じブルーグリーン。これを自動でやるのが Kubernetes のローリングアップデート
+
+## 次
+
+- 2つ目のアプリ（Hit & Blow、Java）ができたら、**docker compose** で nginx・健康診断 API・Hit & Blow をまとめて動かす
+- ログに本当の送り主を残す（`CF-Connecting-IP`）

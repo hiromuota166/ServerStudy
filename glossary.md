@@ -51,7 +51,7 @@
 | ロードアベレージ | CPU を使いたい・待っているプログラムの数の平均（1分・5分・15分）。**コア数（今は3）と比べる**。超えたら行列 → [詳しく](linux/system-monitoring.md) |
 | buff/cache / available | buff/cache は空きメモリをファイルのキャッシュに借りている分（返せる）。メモリが足りているかは **available** を見る |
 | スケジューラー | カーネルの中の CPU の配り係。動きたいプログラムに数ミリ秒ずつ順番に使わせる |
-| enabled（systemd） | 起動時に自動で立ち上がる約束。`systemctl is-enabled サービス名` で確認 |
+| enabled / disabled（systemd） | 起動時に自動で立ち上がる約束。`systemctl is-enabled サービス名` で確認。`stop` は今止めるだけ（再起動したらまた動く）、`disable` は自動起動をやめるだけ。両方なら `disable --now` |
 | ソケット起動 | `ssh.socket` が22番で電話番だけして、接続が来たら `ssh.service` を起こす仕組み。だから ssh は `disabled` でも入れる |
 | SIGHUP | 「電話を切った（hang up）」という合図。ssh を切ると、そこから起動したプログラムに送られて止まる。だから常駐させるものは systemd に預ける |
 | 仮想環境（venv） | Python のプロジェクト専用のライブラリ置き場。SPM でプロジェクトごとに依存を持つのと同じ |
@@ -134,6 +134,7 @@
 | ドキュメントルート | Web サーバーが公開するファイルの置き場。nginx は `/var/www/html` |
 | FastAPI / uvicorn | FastAPI は Python で API を書くフレームワーク（Vapor のルーティングのようなもの）。uvicorn はそれを動かすサーバー → [健康診断 API](web/status-api.md) |
 | Host ヘッダー | リクエストの **宛名**（どのサイト宛てか）。nginx はこれで `server_name` が合う設定を選ぶ。差出人ではない |
+| X-Forwarded-For | 途中の駅が「本当の送り主」を書き足していくヘッダー。uvicorn は 127.0.0.1 から来たときだけ信じる。コンテナにしたらログの IP が `172.17.0.1` に変わった理由 |
 | default_server | どの `server_name` にも当てはまらないときに受け取る nginx の設定 |
 | sites-available / sites-enabled | nginx の設定の置き場と、オンにする設定へのリンクを置く場所 |
 | ステータスコード | 返事の結果の番号（200 成功、401 誰？、404 ない、502 奥がおかしい）。本文とは別にある。iOS の `HTTPURLResponse.statusCode` |
@@ -189,6 +190,10 @@
 | dangling イメージ | 名前（タグ）のないイメージ。`-t` を付け忘れるとできて、`docker images` に出てこない |
 | ポートの公開（`-p`） | ホストの番号をコンテナの番号につなぐ。`127.0.0.1:` を付けないと全部のアドレスで待ち受け、ufw を素通りすることがある |
 | `--env-file` | 環境変数をファイルから渡す。キーをイメージに入れずに済む。`"` も値の一部として読む |
+| レイヤー（層） | イメージを作る透明なシート。Dockerfile の1行ごとに、増えたファイルだけが1枚になる。`pip install` したライブラリもシートとして保存される（＝焼き付ける） → [詳しく](container/docker-status-api.md) |
+| ビルドキャッシュ | 前と同じシートを使い回すこと（`CACHED`）。1枚作り直すと上は全部作り直しなので、変わりにくいもの（`requirements.txt`）を先に書く |
+| restart policy | コンテナが落ちたときや再起動のときに起こし直すかの設定。`unless-stopped` は「自分で止めたものは起こさない」 |
+| ブルーグリーンデプロイ | 新しい方を横で動かしておき、入口（nginx）の行き先だけ切り替えるやり方。止まらず、すぐ戻せる |
 
 ## よく使うコマンド
 
@@ -215,7 +220,8 @@
 | `systemctl status cloudflared` | トンネルがつながっているか確認する（`active (running)` なら OK） |
 | `sudo journalctl -u cloudflared -n 20 --no-pager` | cloudflared のログを最新20行見る |
 | `sudo docker ps -a` | コンテナの一覧（止まっているものも） |
-| `sudo docker logs コンテナ名` | コンテナのログを見る |
+| `docker logs -f コンテナ名` | コンテナのログを流しっぱなしで見る（`Ctrl+C` で見るのをやめる。コンテナは止まらない） |
+| `sudo systemctl disable --now サービス名` | 今止めて、自動起動もやめる |
 | `uname -m` | CPU の種類（`x86_64` など）を確認する |
 | `nslookup ドメイン 1.1.1.1` | ドメインがどの IP になるか調べる（Windows） |
 | `curl.exe -sS -I https://ドメイン` | 返事のヘッダーだけ見る。`200 OK` / `502` などがわかる（Windows） |

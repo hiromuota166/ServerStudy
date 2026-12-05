@@ -28,9 +28,10 @@
 
 ## 今どこまで進んだか
 
-ロードマップは [README.md](README.md#ロードマップ) を正とする。2026-11 時点：
+ロードマップは [README.md](README.md#ロードマップ) を正とする。2026-12 時点：
 
-- できた：Hyper-V に Ubuntu、ssh（鍵のみ）、nginx、ポートフォワーディング、固定 IP、Tailscale、ufw、自作 API（健康診断 API、FastAPI + uvicorn + systemd）、ドメイン `hiromu-lab.dev` + Cloudflare Tunnel で HTTPS 公開、Mac から Tailscale 経由の ssh
+- できた：Hyper-V に Ubuntu、ssh（鍵のみ）、nginx、ポートフォワーディング、固定 IP、Tailscale、ufw、自作 API（健康診断 API、FastAPI + uvicorn + systemd）、ドメイン `hiromu-lab.dev` + Cloudflare Tunnel で HTTPS 公開、Mac から Tailscale 経由の ssh、**健康診断 API を Docker のコンテナにして公開中の URL をつなぎ替えた**（[#1](https://github.com/hiromuota166/ServerStudy/issues/1)、[#2](https://github.com/hiromuota166/ServerStudy/issues/2) → [container/docker-status-api.md](container/docker-status-api.md)）
+- 次：Java の Hit & Blow（別リポジトリ hitandblow-server）ができたら docker compose で nginx・健康診断 API・Hit & Blow をまとめる
 - まだ：運用保守（自動アップデート、ログ、バックアップ、監視、デプロイ手順）→ コンテナ化（Docker → k3s）→ Terraform で Cloudflare の設定をコード化
 - 余裕があれば：nginx の `limit_req`、`CF-Connecting-IP` で本当の送り主をログに残す、Cloudflare の Bot Fight Mode を使うか決める
 
@@ -44,6 +45,8 @@
 4. **ssh の秘密鍵と公開鍵、どちらが誰の持ち物か**
 5. **nginx の振り分け**（Host ヘッダーと `default_server`、IPv6 `::1` の落とし穴）
 6. 線を引くときに「**出発地点**」を先に決める癖（出発地点より手前の駅は通らない）
+7. **Dockerfile の行がいつ動くか**（`FROM`〜`RUN` は build のとき、`CMD` は run のとき）と、**イメージ ＝ 透明なシート（レイヤー）の束**。説明を一度で飲み込めなかったので、図を使って少しずつ
+8. **コマンドの形を `Usage` 行から読む**（`docker run [OPTIONS] IMAGE [COMMAND]`、`COPY どこから どこへ`）。オプションの順番や引数の数でよくつまずいた
 
 ## 書かないこと（大事）
 
